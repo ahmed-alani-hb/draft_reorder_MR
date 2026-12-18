@@ -44,11 +44,17 @@ def create_material_request(material_requests):
 
 	Falls through to the original implementation whenever the feature is switched
 	off in Stock Settings, so disabling the checkbox restores stock behaviour.
+	Either way, the re-order status badges of the handled items are refreshed
+	afterwards.
 	"""
+	from draft_reorder_mr.reorder_status import refresh_after_reorder
+
 	original = create_material_request.original_create_material_request
 
 	if not is_enabled(DRAFT_SETTING):
-		return original(material_requests)
+		result = original(material_requests)
+		refresh_after_reorder(material_requests)
+		return result
 
 	if is_enabled(SKIP_DUPLICATES_SETTING):
 		material_requests = remove_items_with_pending_request(material_requests)
@@ -58,9 +64,13 @@ def create_material_request(material_requests):
 	with material_request_submit_disabled():
 		frappe.flags[DRAFT_FLAG] = True
 		try:
-			return original(material_requests)
+			result = original(material_requests)
 		finally:
 			frappe.flags[DRAFT_FLAG] = False
+
+	refresh_after_reorder(material_requests)
+
+	return result
 
 
 create_material_request.is_draft_reorder_wrapper = True
@@ -107,9 +117,23 @@ def is_enabled(fieldname):
 	if not frappe.get_meta("Stock Settings").has_field(fieldname):
 		return True
 
-	value = frappe.db.get_single_value("Stock Settings", fieldname)
+	value = get_stored_setting(fieldname)
 
 	return True if value is None else bool(cint(value))
+
+
+def get_stored_setting(fieldname):
+	"""Raw stored value of a Stock Settings field, or None if it was never saved.
+
+	``frappe.db.get_single_value`` cannot tell the two apart: it casts a missing
+	Check value to 0.
+	"""
+	rows = frappe.db.sql(
+		"select value from `tabSingles` where doctype = 'Stock Settings' and field = %s",
+		(fieldname,),
+	)
+
+	return rows[0][0] if rows else None
 
 
 def remove_items_with_pending_request(material_requests):

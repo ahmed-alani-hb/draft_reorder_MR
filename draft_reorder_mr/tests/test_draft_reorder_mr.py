@@ -35,6 +35,7 @@ class TestDraftReorderMR(FrappeTestCase):
 	def setUp(self):
 		set_setting(DRAFT_SETTING, 1)
 		set_setting(SKIP_DUPLICATES_SETTING, 1)
+		delete_pending_reorder_drafts(self.item)
 
 	def test_material_request_is_created_as_draft(self):
 		material_request = self.run_reorder()
@@ -156,3 +157,15 @@ def create_test_item():
 
 def set_setting(fieldname, value):
 	frappe.db.set_single_value("Stock Settings", fieldname, value)
+
+
+def delete_pending_reorder_drafts(item_code):
+	"""Drafts left by an earlier test would make the duplicate check skip the item."""
+	names = frappe.get_all(
+		"Material Request Item",
+		filters={"item_code": item_code, "docstatus": 0, "parenttype": "Material Request"},
+		pluck="parent",
+		distinct=True,
+	)
+	for name in names:
+		frappe.delete_doc("Material Request", name, force=True)

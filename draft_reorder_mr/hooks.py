@@ -27,5 +27,24 @@ before_job = ["draft_reorder_mr.overrides.reorder_item.apply_patch"]
 doc_events = {
 	"Material Request": {
 		"before_insert": "draft_reorder_mr.overrides.material_request.tag_reorder_material_request",
-	}
+	},
+	"Item": {
+		"validate": "draft_reorder_mr.reorder_status.validate_item_levels",
+		"on_update": "draft_reorder_mr.reorder_status.on_item_update",
+	},
+	"Stock Settings": {
+		"on_update": "draft_reorder_mr.reorder_status.on_stock_settings_update",
+	},
+}
+
+# Re-order status badges (Critical / Low / OK) on Item
+# ----------------------------------------------------
+
+doctype_js = {"Item": "public/js/item.js"}
+doctype_list_js = {"Item": "public/js/item_list.js"}
+
+# Stock moves update Bin without firing document events, so the stored status is
+# refreshed on a schedule. The Item form always shows live values.
+scheduler_events = {
+	"hourly": ["draft_reorder_mr.reorder_status.update_reorder_status"],
 }
